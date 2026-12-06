@@ -9,13 +9,7 @@ exports.handler = async function (event) {
     const apiKey = process.env.DATA_GOV_KEY;
 
     if (!apiKey) {
-      return {
-        statusCode: 500,
-        headers,
-        body: JSON.stringify({
-          error: "DATA_GOV_KEY is missing in Netlify environment variables"
-        })
-      };
+      throw new Error("DATA_GOV_KEY is missing in Netlify");
     }
 
     const query = event.queryStringParameters || {};
@@ -25,28 +19,40 @@ exports.handler = async function (event) {
     const crop = query.crop || "";
     const market = query.market || "";
 
+    // State and District are mandatory in this dataset.
+    if (!district) {
+      return {
+        statusCode: 400,
+        headers,
+        body: JSON.stringify({
+          error: "Please select a district",
+          required: ["state", "district"]
+        })
+      };
+    }
+
+    const resourceId =
+      "35985678-0d79-46b4-9ed6-6f13308a1d24";
+
     const params = new URLSearchParams();
+
     params.set("api-key", apiKey);
     params.set("format", "json");
     params.set("limit", "1000");
     params.set("offset", "0");
     params.set("filters[State]", state);
-
-    const resourceId =
-      "35985678-0d79-46b4-9ed6-6f13308a1d24";
+    params.set("filters[District]", district);
 
     const url =
-      `https://api.data.gov.in/resource/${resourceId}?${params.toString()}`;
+      `https://api.data.gov.in/resource/${resourceId}?${params}`;
 
     const response = await fetch(url, {
       signal: AbortSignal.timeout(20000)
     });
 
     if (!response.ok) {
-      const errorText = await response.text();
-
       throw new Error(
-        `Government API returned HTTP ${response.status}: ${errorText.slice(0, 300)}`
+        `Government API returned HTTP ${response.status}`
       );
     }
 
@@ -56,14 +62,6 @@ exports.handler = async function (event) {
       ? data.records
       : [];
 
-    const getField = (record, name) => {
-      const key = Object.keys(record).find(
-        item => item.toLowerCase() === name.toLowerCase()
-      );
-
-      return key ? record[key] : "";
-    };
-
     const clean = value =>
       String(value || "")
         .toLowerCase()
@@ -72,20 +70,20 @@ exports.handler = async function (event) {
         .trim();
 
     const cropAliases = {
-      "maize": ["maize"],
-      "paddy/rice": ["paddy", "rice"],
-      "tur/pigeon pea": ["arhar", "tur", "red gram"],
-      "arecanut": ["arecanut", "betelnut"],
-      "jowar/sorghum": ["jowar", "sorghum"],
-      "green gram": ["green gram", "moong"],
-      "black gram": ["black gram", "urd"],
-      "bengal gram": ["bengal gram", "gram", "chana"],
-      "groundnut": ["groundnut"],
-      "ragi": ["ragi", "finger millet"],
-      "tomato": ["tomato"],
-      "onion": ["onion"],
-      "cotton": ["cotton"],
-      "chilli": ["chilli", "chilly"]
+      maize: ["maize"],
+      paddyrice: ["paddy", "rice"],
+      turpigeonpea: ["arhar", "tur", "red gram"],
+      arecanut: ["arecanut", "betelnut"],
+      jowarsorghum: ["jowar", "sorghum"],
+      greengram: ["green gram", "moong"],
+      blackgram: ["black gram", "urd"],
+      bengalgram: ["bengal gram", "chana"],
+      groundnut: ["groundnut"],
+      ragi: ["ragi", "finger millet"],
+      tomato: ["tomato"],
+      onion: ["onion"],
+      cotton: ["cotton"],
+      chilli: ["chilli", "chilly"]
     };
 
     const cropName = clean(crop);
@@ -93,29 +91,37 @@ exports.handler = async function (event) {
     const aliases = cropAliases[cropName] || [cropName];
 
     let selected = records.filter(record => {
-      const commodity = clean(getField(record, "Commodity"));
+      const commodity = clean(record.Commodity);
+      const marketName = clean(record.Market);
 
       const cropMatches =
         !cropName ||
-        aliases.some(alias => commodity.includes(clean(alias)));
-
-      const districtMatches =
-        !district ||
-        clean(getField(record, "District")) === clean(district);
+        aliases.some(alias =>
+          commodity.includes(clean(alias))
+        );
 
       const marketMatches =
         !market ||
-        clean(getField(record, "Market")) === clean(market);
+        marketName.includes(clean(market));
 
-      return cropMatches && districtMatches && marketMatches;
+      return cropMatches && marketMatches;
     });
 
-    selected.sort((a, b) => {
-      const dateA = getField(a, "Arrival_Date");
-      const dateB = getField(b, "Arrival_Date");
+    // Sort newest arrival date first (DD/MM/YYYY).
+    const parseDate = value => {
+      const parts = String(value || "").split("/");
+      if (parts.length !== 3) return 0;
 
-      return dateB.localeCompare(dateA);
-    });
+      return new Date(
+        Number(parts[2]),
+        Number(parts[1]) - 1,
+        Number(parts[0])
+      ).getTime();
+    };
+
+    selected.sort((a, b) =>
+      parseDate(b.Arrival_Date) - parseDate(a.Arrival_Date)
+    );
 
     return {
       statusCode: 200,
@@ -123,6 +129,7 @@ exports.handler = async function (event) {
       body: JSON.stringify({
         records: selected,
         total: selected.length,
+        api_total: data.total || 0,
         state,
         district,
         crop,
