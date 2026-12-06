@@ -1,0 +1,4 @@
+# Tells Netlify where the serverless functions live (prices + latest announcements)
+[build]
+  publish = "."
+  functions = "netlify/functions"

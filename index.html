@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="kn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>KrishiMitra - Farmer Information & Soil Testing System</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+<div style="font-size:2em">🌾</div>
+<h1 data-t="title"></h1><p data-t="sub"></p>
+<div class="lang">🌐 <button class="sec" onclick="setLang('kn')">ಕನ್ನಡ</button><button class="sec" onclick="setLang('en')">English</button><button class="sec" onclick="setLang('hi')">हिंदी</button></div>
+</header>
+<main>
+<nav id="nav"></nav>
+
+<!-- 1 WEATHER -->
+<section id="s0">
+<h2 data-t="n1"></h2>
+<div class="row"><div><label data-t="state"></label><select id="wState"></select></div>
+<div><label data-t="district"></label><select id="wDist"></select></div></div>
+<p><button onclick="getWeather()" data-t="getw"></button></p>
+<h3 id="wName"></h3>
+<div class="grid">
+<div class="tile">🌡️ <span data-t="temp"></span><b id="wT">--</b>°C</div>
+<div class="tile">🌤️ <span data-t="feels"></span><b id="wF">--</b>°C</div>
+<div class="tile">💧 <span data-t="hum"></span><b id="wH">--</b>%</div>
+<div class="tile">💨 <span data-t="wind"></span><b id="wW">--</b> km/h</div>
+<div class="tile">🌧️ <span data-t="rain"></span><b id="wR">--</b> mm</div></div>
+<div class="card" id="wAdv"></div>
+<div class="step"><span></span><button onclick="go(1)" data-t="next"></button></div>
+</section>
+
+<!-- 2 MARKET -->
+<section id="s1">
+<h2 data-t="n2"></h2>
+<label data-t="crop"></label><select id="mCrop"></select>
+<div class="row"><div><label data-t="state"></label><select id="mState"></select></div>
+<div><label data-t="district"></label><select id="mDist"></select></div></div>
+<label data-t="apmc"></label><input id="mApmc">
+<p><button onclick="searchPrice()" data-t="searchp"></button></p>
+<div id="mOut"></div>
+<div id="mContacts"></div>
+<p style="font-size:.85em"><a target="_blank" rel="noopener" href="https://agmarknet.gov.in/daily-price-and-arrival-report" id="optLink"></a></p>
+<div class="step"><button class="sec" onclick="go(0)" data-t="prev"></button><button onclick="go(2)" data-t="next"></button></div>
+</section>
+
+<!-- 3 SOIL -->
+<section id="s2">
+<h2 data-t="n3"></h2>
+<div class="row"><div><label data-t="farmer"></label><input id="fName"></div><div><label data-t="survey"></label><input id="fSurvey"></div></div>
+<div class="row"><div><label>pH (6.5–7.5)</label><input id="pH" type="number" step="0.1" min="0" max="14"></div>
+<div><label>N kg/ha (280–560)</label><input id="N" type="number" min="0"></div></div>
+<div class="row"><div><label>P kg/ha (23–56)</label><input id="P" type="number" min="0"></div>
+<div><label>K kg/ha (140–280)</label><input id="K" type="number" min="0"></div></div>
+<label data-t="soiltype"></label>
+<select id="sType"></select>
+<p><button onclick="testSoil()" data-t="testbtn"></button></p>
+
+<div class="card" id="sOut" style="display:none">
+<h3 data-t="report"></h3>
+<p><b data-t="farmer"></b>: <span id="rF"></span> | <b data-t="soiltype"></b>: <span id="rS"></span></p>
+<div class="grid" id="rTiles"></div>
+<h4 data-t="advice"></h4><ul id="rAdv"></ul>
+<h4 data-t="reco"></h4><p id="rCrops"></p>
+<button class="sec" onclick="exportXlsx()">📥 Excel (.xlsx)</button>
+</div>
+
+<!-- LAB FINDER -->
+<div class="card">
+<h3 data-t="labs"></h3>
+<div class="row"><div><select id="lState"></select></div><div><select id="lDist"></select></div></div>
+<p><button onclick="showLabs()" data-t="findl"></button></p>
+<div id="lOut"></div>
+</div>
+<div class="step"><button class="sec" onclick="go(1)" data-t="prev"></button><button onclick="go(3)" data-t="next"></button></div>
+</section>
+
+<!-- 4 SCHEMES -->
+<section id="s3">
+<h2 data-t="n4"></h2>
+<div id="schemes"></div>
+<div id="schLive"></div>
+<div class="step"><button class="sec" onclick="go(2)" data-t="prev"></button><button onclick="go(4)" data-t="next"></button></div>
+</section>
+
+<!-- 5 SAVED -->
+<section id="s4">
+<h2 data-t="n5"></h2>
+<p><button onclick="exportXlsx(true)">📥 Excel (.xlsx)</button> <button class="sec" onclick="exportCsv()">📄 CSV</button> <button class="sec" onclick="clearAll()" data-t="clear"></button></p>
+<div class="wrap"><table><thead><tr><th>#</th><th>Date</th><th>Time</th><th>Farmer</th><th>Soil</th><th>pH</th><th>N</th><th>P</th><th>K</th><th>Advice</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
+<div class="step"><button class="sec" onclick="go(3)" data-t="prev"></button><button onclick="go(0)" data-t="first"></button></div>
+</section>
+</main>
+<footer>🌾 KrishiMitra (ಕೃಷಿಮಿತ್ರ) — Farmer Information &amp; Decision Support System</footer>
+
+<script src="script.js"></script>
+</body>
+</html>
