@@ -13,42 +13,63 @@ exports.handler = async function (event) {
         statusCode: 500,
         headers,
         body: JSON.stringify({
-          error: "DATA_GOV_KEY is not configured in Netlify"
+          error: "DATA_GOV_KEY is missing in Netlify environment variables"
         })
       };
     }
+
+    const query = event.queryStringParameters || {};
+
+    const state = query.state || "Karnataka";
+    const district = query.district || "";
+    const crop = query.crop || "";
+    const market = query.market || "";
 
     const params = new URLSearchParams();
     params.set("api-key", apiKey);
     params.set("format", "json");
     params.set("limit", "1000");
+    params.set("offset", "0");
+    params.set("filters[State]", state);
 
-    const state = event.queryStringParameters?.state || "Karnataka";
-    const district = event.queryStringParameters?.district || "";
-    const crop = event.queryStringParameters?.crop || "";
-
-    params.set("filters[state]", state);
+    const resourceId =
+      "35985678-0d79-46b4-9ed6-6f13308a1d24";
 
     const url =
-      "https://api.data.gov.in/resource/9ef84268-d588-465a-a308-a864a43d0070?" +
-      params.toString();
+      `https://api.data.gov.in/resource/${resourceId}?${params.toString()}`;
 
-    const response = await fetch(url);
+    const response = await fetch(url, {
+      signal: AbortSignal.timeout(20000)
+    });
 
     if (!response.ok) {
-      throw new Error("Government data API returned HTTP " + response.status);
+      const errorText = await response.text();
+
+      throw new Error(
+        `Government API returned HTTP ${response.status}: ${errorText.slice(0, 300)}`
+      );
     }
 
     const data = await response.json();
-    const records = Array.isArray(data.records) ? data.records : [];
+
+    const records = Array.isArray(data.records)
+      ? data.records
+      : [];
+
+    const getField = (record, name) => {
+      const key = Object.keys(record).find(
+        item => item.toLowerCase() === name.toLowerCase()
+      );
+
+      return key ? record[key] : "";
+    };
 
     const clean = value =>
       String(value || "")
         .toLowerCase()
         .replace(/\s*\([^)]*\)/g, "")
+        .replace(/[^a-z0-9]/g, "")
         .trim();
-
-    const cropName = clean(crop);
 
     const cropAliases = {
       "maize": ["maize"],
@@ -67,36 +88,48 @@ exports.handler = async function (event) {
       "chilli": ["chilli", "chilly"]
     };
 
+    const cropName = clean(crop);
+
     const aliases = cropAliases[cropName] || [cropName];
 
-    const cropRecords = records.filter(record => {
-      const commodity = clean(record.commodity);
-      return aliases.some(alias => commodity.includes(alias));
+    let selected = records.filter(record => {
+      const commodity = clean(getField(record, "Commodity"));
+
+      const cropMatches =
+        !cropName ||
+        aliases.some(alias => commodity.includes(clean(alias)));
+
+      const districtMatches =
+        !district ||
+        clean(getField(record, "District")) === clean(district);
+
+      const marketMatches =
+        !market ||
+        clean(getField(record, "Market")) === clean(market);
+
+      return cropMatches && districtMatches && marketMatches;
     });
 
-    let selected = cropRecords;
-    let scope = "exact";
+    selected.sort((a, b) => {
+      const dateA = getField(a, "Arrival_Date");
+      const dateB = getField(b, "Arrival_Date");
 
-    if (district) {
-      const districtRecords = cropRecords.filter(record =>
-        clean(record.district) === clean(district)
-      );
-
-      if (districtRecords.length) {
-        selected = districtRecords;
-      } else {
-        scope = "state-fallback";
-      }
-    }
+      return dateB.localeCompare(dateA);
+    });
 
     return {
       statusCode: 200,
       headers,
       body: JSON.stringify({
         records: selected,
-        scope,
+        total: selected.length,
+        state,
+        district,
+        crop,
+        market,
         source: "data.gov.in",
-        date: new Date().toISOString()
+        resource_id: resourceId,
+        fetched_at: new Date().toISOString()
       })
     };
 
@@ -104,13 +137,12 @@ exports.handler = async function (event) {
     console.error("Prices function error:", error);
 
     return {
-      statusCode: 500,
+      statusCode: 502,
       headers,
       body: JSON.stringify({
         error: "Unable to retrieve market prices",
-        details: error.message
+        details: error.cause?.message || error.message
       })
     };
   }
 };
-
